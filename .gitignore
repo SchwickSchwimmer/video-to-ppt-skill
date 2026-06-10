@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Pipeline temp artifacts
+capture/
+render/
+render2/
+frames/
+*.pptx
+
+# OS
+.DS_Store
+Thumbs.db
