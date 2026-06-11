@@ -19,12 +19,22 @@ Python 3 plus a few packages (no system ffmpeg needed — a binary is bundled):
 pip install imageio-ffmpeg Pillow
 ```
 
+Optional (for narration transcription in Phase 2):
+
+```
+pip install faster-whisper
+```
+
+`faster-whisper` runs on CPU (int8, no PyTorch required) and downloads a model from
+Hugging Face on first use — so it needs network access to `huggingface.co`. If that's
+blocked, skip transcription and derive steps from on-screen content instead.
+
 For building/QA of the deck, also rely on the **`pptx` skill** (load it in Phase 4). Its
 extras: `pptxgenjs` (Node) or `python-pptx` to build, and LibreOffice `soffice` **or**
 (Windows) PowerPoint COM to render slides to images for visual QA.
 
-Helper script bundled with this skill: `scripts/vidframes.py` (probe / survey / grab / crop).
-Refer to it relative to this skill's base directory.
+Helper script bundled with this skill: `scripts/vidframes.py`
+(probe / survey / grab / crop / transcribe). Refer to it relative to this skill's base directory.
 
 ## Behavior
 
@@ -40,8 +50,17 @@ Refer to it relative to this skill's base directory.
 - **View the contact sheets** it prints. Map out the sequence of actions/screens and note
   the approximate timestamps of each meaningful step.
 - If `probe` reported likely narration and the user wants spoken steps captured, transcribe
-  the audio (e.g., a local Whisper) and use it for slide text / speaker notes. Otherwise
-  derive step text from what's visible on screen.
+  the audio: `python scripts/vidframes.py transcribe "<video>" --out "<work>/narration"`
+  (writes `.txt` + `.srt`; first run downloads a faster-whisper model).
+- **When narration exists, treat the transcript as the PRIMARY source of truth for the slide
+  content itself** - the step instructions, their order, and especially any *constraints or
+  negative guidance* the narrator gives (e.g., "just click Open - don't add it to a team or
+  channel", "this won't work on mobile"). The on-screen visuals confirm UI labels and fill
+  gaps, but **where the narration and a generic reading of the UI conflict, the narration
+  wins.** Do not invent plausible-looking options (like extra buttons) that the narrator
+  told the user to avoid.
+- If transcription is unavailable (no `faster-whisper` or HF access blocked) or there's no
+  narration, derive step text from what's visible on screen.
 
 ### Phase 3 - Plan with the user
 Confirm before building (use the ask-user flow, one question at a time):
@@ -70,6 +89,13 @@ Then list the **key timestamps** that best represent each step.
   5. One slide **per step**: number badge + short instruction + sub-bullets on the left,
      the cropped screenshot on the right, optional Tip callout
   6. Recap + where to get help
+- **Make the step text say what the narrator actually instructed** - including "do this, not
+  that" guidance. If the narration says to click only one button and skip an option the UI
+  also offers, the slide must reflect that (state the correct action and, when useful, an
+  explicit "Don't ..." note). Never pad a step with generic UI options the narrator didn't
+  endorse.
+- Use the transcript for the slide's instruction/bullets **and** mirror the fuller spoken
+  detail in the speaker notes.
 - Build with `pptxgenjs` if Node is available; otherwise **python-pptx** is a fine fallback.
 - When placing screenshots, **preserve aspect ratio** (fit into the box, center, never
   stretch) and put a thin card/border behind each image for polish.
@@ -100,9 +126,11 @@ Then list the **key timestamps** that best represent each step.
 ```
 User: turn this into a deck — C:\Users\me\Videos\install-demo.mp4
 
-1. probe  -> 1m51s, 1920x1032, audio is quiet (no narration)
+1. probe  -> 1m51s, 1920x1032, narration detected
 2. survey --interval 3 -> 37 frames + 4 contact sheets; flow = remove app ->
    upload custom app -> pick .zip -> add -> success -> use it
+   transcribe -> 16 timestamped segments aligning to each step (use for slide
+   text + speaker notes)
 3. ask: title? audience? include the "remove old version" step?
 4. grab key timestamps -> crop the upload/add/confirmation dialogs -> view each
 5. load `pptx`; build a 12-slide deck (title, context, prereqs, roadmap, 7 step
@@ -117,6 +145,9 @@ Output: a polished, screenshot-driven instructional `.pptx`.
 - **`imageio-ffmpeg` / `Pillow` missing:** `pip install imageio-ffmpeg Pillow`.
 - **No frames extracted:** the video path is wrong or unreadable — re-confirm the path
   (quote paths with spaces).
+- **Transcription model won't load:** `faster-whisper` isn't installed (`pip install
+  faster-whisper`) or `huggingface.co` is blocked. Skip transcription and use on-screen
+  content for step text.
 - **Crop is empty/cut-off:** re-`grab` a nearby timestamp and adjust the `--box`; verify by
   viewing before rebuilding.
 - **No LibreOffice and no PowerPoint:** install one, or skip visual QA and rely on a careful
